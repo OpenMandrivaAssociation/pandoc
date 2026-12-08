@@ -3,33 +3,26 @@
 Summary:	Pandoc 3.11 markup converter
 Name:		pandoc
 Version:	3.11
-Release:	1
+Release:	2
 License:	GPL-2.0-or-later
 Group:		Publishing
 Url:		https://pandoc.org/
 # Fills the empty distribution pandoc stub. This is the distro package,
 # so no Epoch (and not Epoch 10).
-# Built with packaged ghc98 and cabal-install. Hackage is vendored.
+# Built with the ghc package (GHC 9.14.2) and cabal-install 3.18.2.0.
+# Hackage is vendored.
 ExclusiveArch:	x86_64 znver1
 Source0:	pandoc-3.11.tar.gz
 Source1:	pandoc-cli-3.11.tar.gz
-Source2:	pandoc-3.11-hackage.tar.gz
+Source2:	pandoc-3.11-ghc914-hackage.tar.gz
 Source3:	pandoc-3.11.cabal.project.freeze
 Source4:	pandoc-build.sh
 Source5:	%{name}.rpmlintrc
 
-BuildRequires:	ghc98
-BuildRequires:	cabal-install
-# ghc98 links with -lgmp and -lnuma. The .so symlinks come from the
-# devel packages; the ghc98 runtime requires do not pull them in.
-BuildRequires:	pkgconfig(gmp)
-BuildRequires:	pkgconfig(numa)
+BuildRequires:	ghc >= 9.14.2
+BuildRequires:	cabal-install = 3.18.2.0
+# The ghc package requires gcc, gcc-c++, lld, gmp, and numa.
 BuildRequires:	pkgconfig(zlib)
-# ghc98 links with ld.lld and -fuse-ld=lld, including hsc2hs probes.
-# digest-0.0.2.1 also compiles its crc32c sources with g++.
-BuildRequires:	gcc
-BuildRequires:	gcc-c++
-BuildRequires:	lld
 BuildRequires:	python
 BuildRequires:	file
 BuildRequires:	tar
@@ -42,8 +35,8 @@ BuildRequires:	gawk
 BuildRequires:	grep
 
 %description
-Pandoc 3.11 compiled by packaged ghc98 (GHC 9.8.4) and cabal-install
-3.12.1.0. The library has no executable; the binary is pandoc-cli.
+Pandoc 3.11 compiled by the ghc package (GHC 9.14.2) and cabal-install
+3.18.2.0. The library has no executable; the binary is pandoc-cli.
 Dependencies are a vendored Hackage cache. The build does not use the
 network: proxies point at a closed local port, and cabal is not passed
 --offline because that flag rejects vendored tarballs (Cabal issue 7125).
@@ -57,7 +50,7 @@ program is a single binary.
 	mkdir -p pandoc-root/incoming
 	cp -a %{SOURCE0} pandoc-root/incoming/pandoc-3.11.tar.gz
 	cp -a %{SOURCE1} pandoc-root/incoming/pandoc-cli-3.11.tar.gz
-	cp -a %{SOURCE2} pandoc-root/incoming/pandoc-3.11-hackage.tar.gz
+	cp -a %{SOURCE2} pandoc-root/incoming/pandoc-3.11-ghc914-hackage.tar.gz
 	cp -a %{SOURCE3} pandoc-root/incoming/pandoc-3.11.cabal.project.freeze
 	cp -a %{SOURCE4} pandoc-root/incoming/pandoc-build.sh
 	chmod 755 pandoc-root/incoming/pandoc-build.sh

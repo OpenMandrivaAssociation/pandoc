@@ -1,11 +1,11 @@
 #!/bin/bash
-# Build pandoc 3.11 with packaged ghc98 (GHC 9.8.4) and cabal-install 3.12.1.0.
+# Build pandoc 3.11 with the ghc package (GHC 9.14.2) and cabal-install 3.18.2.0.
 # Sources and the Hackage cache are vendored. This script does not run
-# cabal update and does not fetch. cabal 3.12 treats every RepoTarballPackage
-# as a download when --offline is set, even if the tarball is already in the
-# cache (Cabal-7125), so the build does not pass --offline. Proxies point at
-# a closed local port so a fetch cannot reach Hackage. The http flag is off.
-# Markdown to HTML does not fetch remote resources.
+# cabal update and does not fetch. cabal 3.18.2.0 still treats every
+# RepoTarballPackage as a download when --offline is set, even if the tarball
+# is already in the cache (Cabal-7125), so the build does not pass --offline.
+# Proxies point at a closed local port so a fetch cannot reach Hackage. The
+# http flag is off. Markdown to HTML does not fetch remote resources.
 set -euo pipefail
 
 ROOT=${1:?usage: pandoc-build.sh ROOT}
@@ -14,12 +14,12 @@ TREE=$WORK/src/pandoc-3.11
 PREFIX=$ROOT/dest
 SRC=$ROOT/incoming/pandoc-3.11.tar.gz
 CLI_SRC=$ROOT/incoming/pandoc-cli-3.11.tar.gz
-VENDOR_TAR=$ROOT/incoming/pandoc-3.11-hackage.tar.gz
+VENDOR_TAR=$ROOT/incoming/pandoc-3.11-ghc914-hackage.tar.gz
 VENDOR=$WORK/hackage
 FREEZE_SRC=$ROOT/incoming/pandoc-3.11.cabal.project.freeze
 EXPECT_SHA=50a04f7e8b244491546c45e81a6e7a0263d7e8c46a776b80738d51294a79f8a8
 CLI_SHA=a9f3fc8c64962c8778b379cc2238c7c554541e1e94fd36a210c3f92e1729e929
-VENDOR_SHA=7a7f88b76e908c61f6354353cf1f17ed331ba574cb7eac99261c003b6ba52423
+VENDOR_SHA=870e9e8772d2b09bf05116a17876320951d0bebd605c483496d55083f7c7482a
 unset CFLAGS CXXFLAGS LDFLAGS CPPFLAGS RPM_OPT_FLAGS RPM_LD_FLAGS || true
 export CABAL_DIR=$ROOT/work/cabal-dir
 export TMPDIR=$ROOT/work/tmp
@@ -47,13 +47,19 @@ clean=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -e '\.ghcup' -e '\.cabal' -e
 export PATH="$clean"
 hash -r
 CABAL=$(command -v cabal || true)
-GHC=$(command -v ghc98 || true)
+GHC=$(command -v ghc || true)
+GHC_PKG=$(command -v ghc-pkg || true)
+HSC2HS=$(command -v hsc2hs || true)
 [ -n "$CABAL" ] && [ -x "$CABAL" ] || fail "cabal missing"
-[ -n "$GHC" ] && [ -x "$GHC" ] || fail "ghc98 missing"
+[ -n "$GHC" ] && [ -x "$GHC" ] || fail "ghc missing"
+[ -n "$GHC_PKG" ] && [ -x "$GHC_PKG" ] || fail "ghc-pkg missing"
+[ -n "$HSC2HS" ] && [ -x "$HSC2HS" ] || fail "hsc2hs missing"
 command -v g++ >/dev/null || fail "g++ missing"
 command -v ld.lld >/dev/null || fail "ld.lld missing"
 CABAL=$(readlink -f "$CABAL")
 GHC=$(readlink -f "$GHC")
+GHC_PKG=$(readlink -f "$GHC_PKG")
+HSC2HS=$(readlink -f "$HSC2HS")
 export PATH="$(dirname "$CABAL"):$(dirname "$GHC"):$PATH"
 hash -r
 got=$(sha256sum "$SRC" | awk '{print $1}')
@@ -63,25 +69,35 @@ cli_got=$(sha256sum "$CLI_SRC" | awk '{print $1}')
 vendor_got=$(sha256sum "$VENDOR_TAR" | awk '{print $1}')
 [ "$vendor_got" = "$VENDOR_SHA" ] || fail "hackage cache sha $vendor_got"
 ver=$("$GHC" --numeric-version | tr -d '[:space:]')
-[ "$ver" = "9.8.4" ] || fail "ghc is $ver"
+[ "$ver" = "9.14.2" ] || fail "ghc is $ver"
 cver=$("$CABAL" --numeric-version | tr -d '[:space:]')
-[ "$cver" = "3.12.1.0" ] || fail "cabal is $cver"
+[ "$cver" = "3.18.2.0" ] || fail "cabal is $cver"
 [ -f "$FREEZE_SRC" ] || fail "freeze file missing"
-# ghc98 --print-libdir is .../lib/ghc-9.8.4/lib. hsc2hs is the sibling
-# bin, and that program does not find its template on its own. Cabal
-# looks up the hsc2hs program by name; the package does not put it on PATH.
+# Wrappers are regular files so cabal keeps ghc-pkg and hsc2hs beside ghc.
+# hsc2hs on PATH is the ghc package wrapper: template, ld.lld, and the rts
+# include. ghc914 9.14.2-1 left the C-- preprocessor pointed at the compiler
+# build tree; 9.14.2-2 fixes the settings. -pgmCmmP plus -optCmmP-E works
+# for both, and overriding the program drops the settings -E flag.
 libdir=$("$GHC" --print-libdir)
-hsc2hs=$(dirname "$libdir")/bin/hsc2hs
-[ -x "$hsc2hs" ] || fail "hsc2hs missing: $hsc2hs"
-[ -f "$libdir/template-hsc.h" ] || fail "hsc2hs template missing: $libdir/template-hsc.h"
+hostgcc=$(dirname "$libdir")/bin/host-gcc
+[ -x "$hostgcc" ] || fail "host-gcc missing: $hostgcc"
+cat > "$WORK/bin/ghc" << EOF
+#!/bin/sh
+exec $(printf '%q' "$GHC") -pgmCmmP $(printf '%q' "$hostgcc") -optCmmP-E "\$@"
+EOF
+cat > "$WORK/bin/ghc-pkg" << EOF
+#!/bin/sh
+exec $(printf '%q' "$GHC_PKG") "\$@"
+EOF
 cat > "$WORK/bin/hsc2hs" << EOF
 #!/bin/sh
-exec $(printf '%q' "$hsc2hs") --template=$(printf '%q' "$libdir/template-hsc.h") --lflag=-fuse-ld=lld "\$@" -I$(printf '%q' "$libdir/include/")
+exec $(printf '%q' "$HSC2HS") "\$@"
 EOF
-chmod 755 "$WORK/bin/hsc2hs"
+chmod 755 "$WORK/bin/ghc" "$WORK/bin/ghc-pkg" "$WORK/bin/hsc2hs"
 export PATH="$WORK/bin:$PATH"
 hash -r
 command -v hsc2hs | grep -F -q "$WORK/bin/hsc2hs" || fail "PATH hsc2hs is $(command -v hsc2hs)"
+command -v ghc | grep -F -q "$WORK/bin/ghc" || fail "PATH ghc is $(command -v ghc)"
 phase "tools ghc $ver cabal $cver"
 printf '%s\n' "$$" > "$WORK/build.pid"
 
@@ -129,14 +145,11 @@ package pandoc-cli
   flags: -lua -server -repl -nightly
 EOF
 /bin/cp -f "$FREEZE_SRC" "$WORK/src/cabal.project.freeze"
-# The solved freeze leaves embed_data_files off (the Hackage default).
-# cabal build then bakes an absolute data-dir under the cabal store, and
-# the copied binary exits 97 looking for abbreviations. Embedding adds no
-# Hackage packages: it only compiles Text.Pandoc.Data.BakedIn.
-grep -q 'pandoc -embed_data_files -http' "$WORK/src/cabal.project.freeze" \
+# The freeze is solved with +embed_data_files. Leaving that flag off bakes an
+# absolute data-dir under the cabal store, and the copied binary exits 97
+# looking for abbreviations. Embedding adds no Hackage packages.
+grep -q 'pandoc +embed_data_files -http' "$WORK/src/cabal.project.freeze" \
 	|| fail "freeze has no embed_data_files constraint"
-sed -i 's/pandoc -embed_data_files -http/pandoc +embed_data_files -http/' \
-	"$WORK/src/cabal.project.freeze"
 
 # Vendored index and tarballs. No cabal update. Skip the 1 GiB copy when
 # this cache was already filled from the same vendor tree.
@@ -154,7 +167,8 @@ fi
 
 phase "plan"
 cd "$WORK/src"
-if ! stdbuf -oL -eL "$CABAL" build --dry-run -j8 --with-compiler="$GHC" \
+if ! stdbuf -oL -eL "$CABAL" build --dry-run -j8 --with-compiler="$WORK/bin/ghc" \
+	--with-hc-pkg="$WORK/bin/ghc-pkg" \
 	--with-hsc2hs="$WORK/bin/hsc2hs" \
 	--disable-tests --disable-benchmarks pandoc-cli:exe:pandoc \
 	> "$WORK/logs/cabal-dry-run.log" 2>&1
@@ -169,14 +183,15 @@ if ! grep -q 'pandoc-cli-3.11 (exe:pandoc)' "$WORK/logs/cabal-dry-run.log"; then
 fi
 
 phase "build"
-if ! stdbuf -oL -eL "$CABAL" build -j8 --with-compiler="$GHC" \
+if ! stdbuf -oL -eL "$CABAL" build -j8 --with-compiler="$WORK/bin/ghc" \
+	--with-hc-pkg="$WORK/bin/ghc-pkg" \
 	--with-hsc2hs="$WORK/bin/hsc2hs" \
 	--disable-tests --disable-benchmarks pandoc-cli:exe:pandoc \
 	> "$WORK/logs/cabal-build.log" 2>&1
 then
 	fail "cabal build: $(tail -c 1800 "$WORK/logs/cabal-build.log" | tr '\n' ' ')"
 fi
-bin=$("$CABAL" list-bin --with-compiler="$GHC" --with-hsc2hs="$WORK/bin/hsc2hs" pandoc-cli:exe:pandoc | tr -d '[:space:]')
+bin=$("$CABAL" list-bin --with-compiler="$WORK/bin/ghc" --with-hc-pkg="$WORK/bin/ghc-pkg" --with-hsc2hs="$WORK/bin/hsc2hs" pandoc-cli:exe:pandoc | tr -d '[:space:]')
 [ -x "$bin" ] || fail "list-bin produced '$bin'"
 /bin/cp -f "$bin" "$PREFIX/bin/pandoc"
 chmod +x "$PREFIX/bin/pandoc"
