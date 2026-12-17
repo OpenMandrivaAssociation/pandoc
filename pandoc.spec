@@ -1,9 +1,9 @@
 %global debug_package %{nil}
 %global _find_debuginfo_opts --no-ar-files
-Summary:	Pandoc 3.11 markup converter
+Summary:	Pandoc 3.15 markup converter
 Name:		pandoc
-Version:	3.11
-Release:	2
+Version:	3.15
+Release:	1
 License:	GPL-2.0-or-later
 Group:		Publishing
 Url:		https://pandoc.org/
@@ -12,10 +12,10 @@ Url:		https://pandoc.org/
 # Built with the ghc package (GHC 9.14.2) and cabal-install 3.18.2.0.
 # Hackage is vendored.
 ExclusiveArch:	x86_64 znver1
-Source0:	pandoc-3.11.tar.gz
-Source1:	pandoc-cli-3.11.tar.gz
-Source2:	pandoc-3.11-ghc914-hackage.tar.gz
-Source3:	pandoc-3.11.cabal.project.freeze
+Source0:	pandoc-3.15.tar.gz
+Source1:	pandoc-cli-3.15.tar.gz
+Source2:	pandoc-3.15-ghc914-hackage.tar.gz
+Source3:	pandoc-3.15.cabal.project.freeze
 Source4:	pandoc-build.sh
 Source5:	%{name}.rpmlintrc
 
@@ -35,7 +35,7 @@ BuildRequires:	gawk
 BuildRequires:	grep
 
 %description
-Pandoc 3.11 compiled by the ghc package (GHC 9.14.2) and cabal-install
+Pandoc 3.15 compiled by the ghc package (GHC 9.14.2) and cabal-install
 3.18.2.0. The library has no executable; the binary is pandoc-cli.
 Dependencies are a vendored Hackage cache. The build does not use the
 network: proxies point at a closed local port, and cabal is not passed
@@ -48,10 +48,10 @@ program is a single binary.
 	cd %{_builddir}
 	rm -rf pandoc-root
 	mkdir -p pandoc-root/incoming
-	cp -a %{SOURCE0} pandoc-root/incoming/pandoc-3.11.tar.gz
-	cp -a %{SOURCE1} pandoc-root/incoming/pandoc-cli-3.11.tar.gz
-	cp -a %{SOURCE2} pandoc-root/incoming/pandoc-3.11-ghc914-hackage.tar.gz
-	cp -a %{SOURCE3} pandoc-root/incoming/pandoc-3.11.cabal.project.freeze
+	cp -a %{SOURCE0} pandoc-root/incoming/pandoc-3.15.tar.gz
+	cp -a %{SOURCE1} pandoc-root/incoming/pandoc-cli-3.15.tar.gz
+	cp -a %{SOURCE2} pandoc-root/incoming/pandoc-3.15-ghc914-hackage.tar.gz
+	cp -a %{SOURCE3} pandoc-root/incoming/pandoc-3.15.cabal.project.freeze
 	cp -a %{SOURCE4} pandoc-root/incoming/pandoc-build.sh
 	chmod 755 pandoc-root/incoming/pandoc-build.sh
 	set +u
@@ -87,7 +87,7 @@ program is a single binary.
 	export ALL_PROXY=http://127.0.0.1:9
 	"$b" --version > version.out
 	ver=$(awk 'NR==1{print; exit}' version.out)
-	test "$ver" = "pandoc 3.11"
+	test "$ver" = "pandoc 3.15"
 	cat > check/fixture.md <<-'EOF'
 	# Bootstrap Heading
 

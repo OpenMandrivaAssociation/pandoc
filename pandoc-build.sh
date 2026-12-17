@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build pandoc 3.11 with the ghc package (GHC 9.14.2) and cabal-install 3.18.2.0.
+# Build pandoc 3.15 with the ghc package (GHC 9.14.2) and cabal-install 3.18.2.0.
 # Sources and the Hackage cache are vendored. This script does not run
 # cabal update and does not fetch. cabal 3.18.2.0 still treats every
 # RepoTarballPackage as a download when --offline is set, even if the tarball
@@ -10,16 +10,16 @@ set -euo pipefail
 
 ROOT=${1:?usage: pandoc-build.sh ROOT}
 WORK=$ROOT/work
-TREE=$WORK/src/pandoc-3.11
+TREE=$WORK/src/pandoc-3.15
 PREFIX=$ROOT/dest
-SRC=$ROOT/incoming/pandoc-3.11.tar.gz
-CLI_SRC=$ROOT/incoming/pandoc-cli-3.11.tar.gz
-VENDOR_TAR=$ROOT/incoming/pandoc-3.11-ghc914-hackage.tar.gz
+SRC=$ROOT/incoming/pandoc-3.15.tar.gz
+CLI_SRC=$ROOT/incoming/pandoc-cli-3.15.tar.gz
+VENDOR_TAR=$ROOT/incoming/pandoc-3.15-ghc914-hackage.tar.gz
 VENDOR=$WORK/hackage
-FREEZE_SRC=$ROOT/incoming/pandoc-3.11.cabal.project.freeze
-EXPECT_SHA=50a04f7e8b244491546c45e81a6e7a0263d7e8c46a776b80738d51294a79f8a8
-CLI_SHA=a9f3fc8c64962c8778b379cc2238c7c554541e1e94fd36a210c3f92e1729e929
-VENDOR_SHA=870e9e8772d2b09bf05116a17876320951d0bebd605c483496d55083f7c7482a
+FREEZE_SRC=$ROOT/incoming/pandoc-3.15.cabal.project.freeze
+EXPECT_SHA=9709d3fc08d927eabbd158c605490f74bf803fab83287b8e269051c46d9a53b4
+CLI_SHA=ba9de6dbed52550dd270471f924d9b99d68cdefa7b7b3b563a03d65357d98c15
+VENDOR_SHA=ed1a003a5d9fadc91270e4f4019c81c0f29ca9f3807c9bf1cf3ef370140256c5
 unset CFLAGS CXXFLAGS LDFLAGS CPPFLAGS RPM_OPT_FLAGS RPM_LD_FLAGS || true
 export CABAL_DIR=$ROOT/work/cabal-dir
 export TMPDIR=$ROOT/work/tmp
@@ -38,10 +38,10 @@ unset LD_LIBRARY_PATH || true
 unset GHC_PACKAGE_PATH || true
 
 mkdir -p "$TMPDIR" "$WORK/logs" "$WORK/src" "$WORK/proof" "$WORK/bin" "$PREFIX/bin" "$CABAL_DIR"
-phase() { printf 'PANDOC311PKG_PHASE %s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
+phase() { printf 'PANDOC315PKG_PHASE %s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 failed=0
-fail() { failed=1; printf 'PANDOC311PKG_FAILED: %s\n' "$*"; exit 1; }
-trap 'rc=$?; if [ "$rc" -ne 0 ] && [ "$failed" != 1 ]; then printf "PANDOC311PKG_FAILED: exit %s\n" "$rc"; fi' EXIT
+fail() { failed=1; printf 'PANDOC315PKG_FAILED: %s\n' "$*"; exit 1; }
+trap 'rc=$?; if [ "$rc" -ne 0 ] && [ "$failed" != 1 ]; then printf "PANDOC315PKG_FAILED: exit %s\n" "$rc"; fi' EXIT
 
 clean=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -e '\.ghcup' -e '\.cabal' -e '/ghc66-work/' -e '/ghc610-work/' -e '/ghc612-work/' -e '/ghc74-work/' -e '/ghc78-work/' -e '/ghc80-work/' -e '/ghc84-work/' -e '/ghc88-work/' -e '/ghc90-work/' -e '/ghc94-work/' -e '/ghc98-work/' -e '/ghc98-prefix' -e '/ghc912-work/' -e '/ghc914-work/' -e '/pandoc311-work/' -e '/pkg-extract-' | paste -sd: -)
 export PATH="$clean"
@@ -119,19 +119,19 @@ if [ ! -f "$TREE/pandoc.cabal" ]; then
 	phase "unpack library"
 	tar -C "$WORK/src" -xzf "$SRC"
 fi
-if [ ! -f "$WORK/src/pandoc-cli-3.11/pandoc-cli.cabal" ]; then
+if [ ! -f "$WORK/src/pandoc-cli-3.15/pandoc-cli.cabal" ]; then
 	phase "unpack cli"
 	tar -C "$WORK/src" -xzf "$CLI_SRC"
 fi
 [ -f "$TREE/pandoc.cabal" ] || fail "library unpack failed"
-[ -f "$WORK/src/pandoc-cli-3.11/pandoc-cli.cabal" ] || fail "cli unpack failed"
-# The 3.11 library package has no executable. The pandoc binary is pandoc-cli.
+[ -f "$WORK/src/pandoc-cli-3.15/pandoc-cli.cabal" ] || fail "cli unpack failed"
+# The 3.15 library package has no executable. The pandoc binary is pandoc-cli.
 rm -f "$TREE/cabal.project" "$TREE/cabal.project.freeze"
 
 cat > "$WORK/src/cabal.project" <<'EOF'
 packages:
-  pandoc-3.11
-  pandoc-cli-3.11
+  pandoc-3.15
+  pandoc-cli-3.15
 
 tests: False
 benchmarks: False
@@ -178,7 +178,7 @@ fi
 if grep -q 'requires download' "$WORK/logs/cabal-dry-run.log"; then
 	fail "plan still wants a download"
 fi
-if ! grep -q 'pandoc-cli-3.11 (exe:pandoc)' "$WORK/logs/cabal-dry-run.log"; then
+if ! grep -q 'pandoc-cli-3.15 (exe:pandoc)' "$WORK/logs/cabal-dry-run.log"; then
 	fail "plan missing pandoc-cli executable"
 fi
 
@@ -197,7 +197,7 @@ bin=$("$CABAL" list-bin --with-compiler="$WORK/bin/ghc" --with-hc-pkg="$WORK/bin
 chmod +x "$PREFIX/bin/pandoc"
 
 pver=$("$PREFIX/bin/pandoc" --version | awk 'NR==1{print; exit}')
-printf '%s\n' "$pver" | grep -qx 'pandoc 3.11' || fail "pandoc version line '$pver'"
+printf '%s\n' "$pver" | grep -qx 'pandoc 3.15' || fail "pandoc version line '$pver'"
 
 cat > "$WORK/proof/fixture.md" <<'EOF'
 # Bootstrap Heading
@@ -230,4 +230,4 @@ cmp -s "$WORK/proof/pandoc-1.html" "$WORK/proof/pandoc-2.html" || fail "html out
 	printf 'source_sha256=%s\n' "$EXPECT_SHA"
 } > "$WORK/logs/pandoc-build.log"
 phase "html ok"
-printf 'PANDOC311PKG_DONE %s %s\n' "$PREFIX/bin/pandoc" "$pver"
+printf 'PANDOC315PKG_DONE %s %s\n' "$PREFIX/bin/pandoc" "$pver"
